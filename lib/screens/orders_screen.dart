@@ -22,7 +22,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final counts = {'All': s.orders.length, 'New': 0, 'In progress': 0, 'Done': 0};
+    final counts = {
+      'All': s.orders.length,
+      'New': 0,
+      'In progress': 0,
+      'Ready': 0,
+      'Completed': 0,
+    };
     for (final o in s.orders) {
       counts[o.status] = counts[o.status]! + 1;
     }
@@ -39,15 +45,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(children: [
           Row(children: [
-            for (final t in ['All', 'New', 'In progress', 'Done']) ...[
+            for (final t in counts.keys) ...[
               Expanded(child: _tile(t, counts[t]!)),
-              if (t != 'Done') const SizedBox(width: 8),
+              if (t != 'Completed') const SizedBox(width: 6),
             ],
           ]),
           const SizedBox(height: 10),
           TextField(
             onChanged: (v) => setState(() => _query = v),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               prefixIcon: Icon(Icons.search_rounded, color: AppColors.muted),
               hintText: 'Search customer name',
             ),
@@ -79,14 +85,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
     ]);
   }
 
+  /// White tile; the selected one fills with its status colour.
   Widget _tile(String t, int n) {
     final on = _filter == t;
-    final dot = t == 'All' ? null : StatusColours.of(t).accent;
+    final fill = OrderStage.tile[t]!;
     return Material(
-      color: on ? AppColors.ink : AppColors.white,
+      color: on ? (t == 'All' ? AppColors.solid : fill) : AppColors.white,
+      elevation: on && t != 'All' ? 2 : 0,
+      shadowColor: const Color(0x1F000000),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: on ? BorderSide.none : const BorderSide(color: AppColors.line),
+        side: on ? BorderSide.none : BorderSide(color: AppColors.line),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -96,23 +105,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
           child: Column(children: [
             Text('$n',
                 style: AppText.heading(20,
-                    color: on ? AppColors.white : AppColors.ink)),
+                    color: on ? AppColors.onSolid : AppColors.ink)),
             const SizedBox(height: 1),
             FittedBox(
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (dot != null) ...[
-                  Container(
-                      width: 7,
-                      height: 7,
-                      decoration:
-                          BoxDecoration(color: dot, shape: BoxShape.circle)),
-                  const SizedBox(width: 4),
-                ],
-                Text(t,
-                    style: AppText.body(11,
-                        color: on ? AppColors.white : AppColors.ink,
-                        weight: FontWeight.w600)),
-              ]),
+              child: Text(t,
+                  style: AppText.body(11,
+                      color: on ? AppColors.onSolid : AppColors.ink,
+                      weight: FontWeight.w600)),
             ),
           ]),
         ),
@@ -150,7 +149,7 @@ class _OrderCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(o.customer, style: AppText.body(15, weight: FontWeight.w700)),
               Text(
-                  '${o.type} · ${o.palette}${o.type == 'Necklace' && o.lengthCm != null ? ' · ${o.lengthCm!.toStringAsFixed(0)} cm' : ''}',
+                  '${o.type} · ${o.palette}${o.type.startsWith('Necklace') && o.lengthCm != null ? ' · ${o.lengthCm!.toStringAsFixed(0)} cm' : ''}',
                   overflow: TextOverflow.ellipsis,
                   style: AppText.body(12, color: AppColors.muted)),
             ]),
@@ -173,11 +172,11 @@ class _OrderCard extends StatelessWidget {
           ),
           if (overdue) ...[
             const SizedBox(width: 8),
-            const Pill('Overdue',
+            Pill('Overdue',
                 fg: AppColors.white, bg: AppColors.red, radius: 6),
           ] else if (soon) ...[
             const SizedBox(width: 8),
-            const Pill('Due soon',
+            Pill('Due soon',
                 fg: AppColors.pinkText, bg: AppColors.pinkSoft, radius: 6),
           ],
         ]),
@@ -188,7 +187,7 @@ class _OrderCard extends StatelessWidget {
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.ink,
-                side: const BorderSide(color: AppColors.ink),
+                side: BorderSide(color: AppColors.ink),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
                 textStyle: AppText.body(13, weight: FontWeight.w700),
@@ -210,27 +209,40 @@ class _OrderCard extends StatelessWidget {
   }
 }
 
-/// Four-segment progress bar coloured by status.
+/// Seamless 4-segment progress bar inside a light grey outline.
+/// Segment j fills (with its own light → deep gradient) once the order
+/// reaches it: New, In progress, Ready, Completed.
 class StageBar extends StatelessWidget {
   const StageBar({super.key, required this.stage});
   final int stage;
 
   @override
   Widget build(BuildContext context) {
-    final colour = stage >= 4 ? AppColors.green : AppColors.orange;
-    return Row(children: [
-      for (var j = 0; j < 4; j++) ...[
-        Expanded(
-          child: Container(
-            height: 5,
-            decoration: BoxDecoration(
-              color: j < stage ? colour : AppColors.line,
-              borderRadius: BorderRadius.circular(3),
-            ),
+    // stage 0 New → 1 segment, 1–2 In progress → 2, 3 Ready → 3, 4 → 4
+    final filled = stage == 0 ? 1 : stage <= 2 ? 2 : stage == 3 ? 3 : 4;
+    return Container(
+      height: 8,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F1F4),
+        border: Border.all(color: const Color(0xFFE2E2E7)),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      // stretch: without it the coloured boxes have no height (that is why
+      // the bars looked empty).
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var j = 0; j < 4; j++)
+          Expanded(
+            child: j < filled
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          colors: OrderStage.segments[j]),
+                    ),
+                  )
+                : const SizedBox(),
           ),
-        ),
-        if (j < 3) const SizedBox(width: 4),
-      ],
-    ]);
+      ]),
+    );
   }
 }

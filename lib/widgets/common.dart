@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../models/models.dart';
 import '../routes.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'bead_ring.dart';
 
 /// "Synced" (purple) or "Offline · n to sync" (orange).
 class SyncPill extends StatelessWidget {
@@ -54,7 +59,7 @@ class CircleIconButton extends StatelessWidget {
     return Tooltip(
       message: tooltip ?? '',
       child: Material(
-        color: dark ? AppColors.ink : AppColors.lavenderTint,
+        color: dark ? AppColors.solid : AppColors.lavenderTint,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -63,7 +68,7 @@ class CircleIconButton extends StatelessWidget {
             width: 36,
             height: 36,
             child: Icon(icon,
-                size: 20, color: dark ? AppColors.white : AppColors.ink),
+                size: 20, color: dark ? AppColors.onSolid : AppColors.ink),
           ),
         ),
       ),
@@ -159,11 +164,32 @@ class LogoAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    if (s.logoRemoved && !full) {
+      // Settings > Logo > Remove photo: show the shop's initials.
+      final words = s.shopName
+          .replaceAll('.', ' ')
+          .split(' ')
+          .where((w) => w.isNotEmpty)
+          .toList();
+      final letters = words.isEmpty
+          ? '?'
+          : words.take(2).map((w) => w[0].toUpperCase()).join();
+      return Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+            color: AppColors.lavenderTint, shape: BoxShape.circle),
+        child: Text(letters,
+            style: AppText.heading(size * 0.36, color: AppColors.purple)),
+      );
+    }
     return ClipOval(
       child: Container(
         width: size,
         height: size,
-        color: AppColors.ink,
+        color: const Color(0xFF121212),
         child: Image.asset(
           full ? 'assets/images/logo_full.png' : 'assets/images/logo_crown.png',
           fit: BoxFit.cover,
@@ -179,16 +205,16 @@ class CardBox extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(14),
-    this.borderColor = AppColors.line,
-    this.color = AppColors.white,
+    this.borderColor,
+    this.color,
     this.radius = 18,
     this.onTap,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color borderColor;
-  final Color color;
+  final Color? borderColor;
+  final Color? color;
   final double radius;
   final VoidCallback? onTap;
 
@@ -197,9 +223,9 @@ class CardBox extends StatelessWidget {
     final box = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color,
+        color: color ?? AppColors.white,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: borderColor ?? AppColors.line),
       ),
       child: child,
     );
@@ -251,13 +277,17 @@ class StatusColours {
   static StatusColours of(String status) {
     switch (status) {
       case 'New':
-        return const StatusColours(
+        return StatusColours(
             AppColors.purple, AppColors.lavenderTint, AppColors.purpleDot);
       case 'Done':
-        return const StatusColours(
+      case 'Completed':
+        return StatusColours(
             AppColors.greenText, AppColors.greenSoft, AppColors.green);
-      default:
+      case 'Ready':
         return const StatusColours(
+            Color(0xFF1F5F8B), Color(0xFFE3EFF8), Color(0xFF60A4DC));
+      default:
+        return StatusColours(
             AppColors.orangeText, AppColors.orangeSoft, AppColors.orange);
     }
   }
@@ -312,20 +342,26 @@ class SmallChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: on ? AppColors.ink : AppColors.white,
+      color: on ? AppColors.solid : AppColors.white,
       shape: StadiumBorder(
-          side: BorderSide(color: on ? AppColors.ink : AppColors.line)),
+          side: BorderSide(color: on ? AppColors.solid : AppColors.line)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
-        child: Container(
-          height: 32,
+        // widthFactor: 1 keeps each chip as wide as its text (it used to
+        // stretch across the whole screen inside a Wrap).
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          child: Text(label,
-              style: AppText.body(13,
-                  color: on ? AppColors.white : AppColors.ink,
-                  weight: on ? FontWeight.w600 : FontWeight.w500)),
+          child: SizedBox(
+            height: 32,
+            child: Center(
+              widthFactor: 1,
+              child: Text(label,
+                  style: AppText.body(13,
+                      color: on ? AppColors.onSolid : AppColors.ink,
+                      weight: on ? FontWeight.w600 : FontWeight.w500)),
+            ),
+          ),
         ),
       ),
     );
@@ -406,8 +442,8 @@ class PrimaryButton extends StatelessWidget {
       height: height,
       child: FilledButton(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.ink,
-          foregroundColor: AppColors.white,
+          backgroundColor: AppColors.solid,
+          foregroundColor: AppColors.onSolid,
           disabledBackgroundColor: AppColors.line,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -441,7 +477,7 @@ class SecondaryButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.ink,
           backgroundColor: AppColors.white,
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: AppText.body(15, weight: FontWeight.w700),
@@ -583,7 +619,7 @@ class RoundIconButton extends StatelessWidget {
       message: tooltip ?? '',
       child: Material(
         color: AppColors.white,
-        shape: const CircleBorder(side: BorderSide(color: AppColors.line)),
+        shape: CircleBorder(side: BorderSide(color: AppColors.line)),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
@@ -648,7 +684,7 @@ class FormActions extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.white,
         border: Border(top: BorderSide(color: AppColors.line)),
       ),
@@ -690,10 +726,317 @@ class LinkText extends StatelessWidget {
           Text(text,
               style: AppText.body(14,
                   color: AppColors.purple, weight: FontWeight.w700)),
-          const Icon(Icons.chevron_right_rounded,
+          Icon(Icons.chevron_right_rounded,
               size: 18, color: AppColors.purple),
         ]),
       ),
+    );
+  }
+}
+
+/// "Delete …?" confirm box with Cancel and a red Delete button.
+/// Returns true only when Faith taps Delete.
+Future<bool> confirmDelete(
+    BuildContext context, String title, String message) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: Text(title, style: AppText.heading(20)),
+      content: Text(message, style: AppText.body(14, color: AppColors.muted)),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      actions: [
+        Row(children: [
+          Expanded(
+            child: SecondaryButton('Cancel',
+                height: 46, onPressed: () => Navigator.pop(ctx, false)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SizedBox(
+              height: 46,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.red,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  textStyle: AppText.body(15, weight: FontWeight.w700),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Delete'),
+              ),
+            ),
+          ),
+        ]),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Stand-in for a payment screenshot (DuitNow / TNG transfer receipt).
+/// Step 2 replaces this with the real photo from the camera or gallery.
+class ProofPicture extends StatelessWidget {
+  const ProofPicture({super.key, required this.amount, required this.when});
+  final double amount;
+  final String when;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3F6FA),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+              color: AppColors.greenSoft, shape: BoxShape.circle),
+          child: Icon(Icons.check_rounded, color: AppColors.greenText),
+        ),
+        const SizedBox(height: 8),
+        Text('Transfer successful',
+            style: AppText.body(14, weight: FontWeight.w700)),
+        const SizedBox(height: 2),
+        Text('RM ${amount.toStringAsFixed(2)}', style: AppText.heading(22)),
+        const SizedBox(height: 4),
+        Text('DuitNow QR · to Queens.Trinket',
+            style: AppText.body(12, color: AppColors.muted)),
+        Text(when, style: AppText.body(12, color: AppColors.muted)),
+      ]),
+    );
+  }
+}
+
+/// "Payment proof" card: shows the screenshot, lets Faith view, add or
+/// replace it. Used on Sale details, Order details and New custom order.
+class ProofCard extends StatefulWidget {
+  const ProofCard({
+    super.key,
+    required this.has,
+    required this.amount,
+    required this.when,
+    required this.onChanged,
+    this.title = 'PAYMENT PROOF',
+    this.addLabel = 'Add payment proof',
+    this.startOpen = false,
+    this.enabled = true,
+    this.disabledNote = '',
+  });
+
+  final bool has;
+  final double amount;
+  final String when;
+  final ValueChanged<bool> onChanged;
+  final String title;
+  final String addLabel;
+  final bool startOpen;
+
+  /// When false (paid in cash) the card is greyed out and can't be used.
+  final bool enabled;
+  final String disabledNote;
+
+  @override
+  State<ProofCard> createState() => _ProofCardState();
+}
+
+class _ProofCardState extends State<ProofCard> {
+  late bool _open = widget.startOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) {
+      return Opacity(
+        opacity: 0.5,
+        child: CardBox(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(widget.title, style: AppText.label),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Icon(Icons.block_rounded, size: 16, color: AppColors.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(widget.disabledNote,
+                        style: AppText.body(13, color: AppColors.muted)),
+                  ),
+                ]),
+              ]),
+        ),
+      );
+    }
+    return CardBox(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(widget.title, style: AppText.label)),
+          if (widget.has)
+            InkWell(
+              onTap: () => setState(() => _open = !_open),
+              child: Text(_open ? 'Hide' : 'View',
+                  style: AppText.body(13,
+                      color: AppColors.purple, weight: FontWeight.w700)),
+            ),
+        ]),
+        const SizedBox(height: 8),
+        if (widget.has) ...[
+          Row(children: [
+            Icon(Icons.receipt_long_outlined,
+                size: 18, color: AppColors.purple),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Transfer screenshot · ${widget.when}',
+                  style: AppText.body(13, color: AppColors.muted)),
+            ),
+          ]),
+          if (_open) ...[
+            const SizedBox(height: 10),
+            ProofPicture(amount: widget.amount, when: widget.when),
+          ],
+          const SizedBox(height: 10),
+          SecondaryButton('Replace picture',
+              height: 42,
+              icon: Icons.photo_camera_outlined,
+              onPressed: () {
+                widget.onChanged(true);
+                showToast(context, 'Picture replaced');
+              }),
+        ] else ...[
+          Text('No picture yet',
+              style: AppText.body(13, color: AppColors.muted)),
+          const SizedBox(height: 10),
+          SecondaryButton(widget.addLabel,
+              height: 42,
+              icon: Icons.add_photo_alternate_outlined,
+              onPressed: () {
+                widget.onChanged(true);
+                setState(() => _open = true);
+                showToast(context, 'Payment proof added');
+              }),
+        ],
+      ]),
+    );
+  }
+}
+
+/// "How did they pay?" Cash or DuitNow / TNG, then the payment proof.
+/// Cash: proof is turned off (nothing to take a picture of).
+/// DuitNow / TNG: add the transfer screenshot.
+class PaymentSection extends StatelessWidget {
+  const PaymentSection({
+    super.key,
+    required this.method,
+    required this.hasProof,
+    required this.amount,
+    required this.onMethod,
+    required this.onProof,
+    this.when = '',
+  });
+
+  /// Date and time of the payment, shown on the screenshot.
+  final String when;
+  final String method; // '', 'cash' or 'qr'
+  final bool hasProof;
+  final double amount;
+  final ValueChanged<String> onMethod;
+  final ValueChanged<bool> onProof;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(String key, String label, IconData icon) {
+      final on = method == key;
+      final cash = key == 'cash';
+      final fg = cash ? AppColors.greenText : AppColors.purple;
+      return Expanded(
+        child: Material(
+          color: on
+              ? (cash ? AppColors.greenSoft : AppColors.purpleSoft)
+              : AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: on ? fg : AppColors.line, width: on ? 1.5 : 1),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            // Tap again to clear (not paid yet).
+            onTap: () => onMethod(on ? '' : key),
+            child: SizedBox(
+              height: 48,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icon, size: 18, color: on ? fg : AppColors.muted),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: AppText.body(14,
+                        color: on ? fg : AppColors.ink,
+                        weight: on ? FontWeight.w700 : FontWeight.w600)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('How did they pay?',
+          style: AppText.body(12, color: AppColors.muted, weight: FontWeight.w600)),
+      const SizedBox(height: 6),
+      Row(children: [
+        option('cash', 'Cash', Icons.payments_outlined),
+        const SizedBox(width: 10),
+        option('qr', 'DuitNow / TNG', Icons.qr_code_2_rounded),
+      ]),
+      const SizedBox(height: 10),
+      ProofCard(
+        title: 'PAYMENT PROOF',
+        has: hasProof,
+        amount: amount,
+        when: when.isEmpty ? 'Just now' : when,
+        addLabel: 'Add transfer screenshot',
+        enabled: method != 'cash',
+        disabledNote: 'Paid in cash · no picture needed',
+        onChanged: onProof,
+      ),
+    ]);
+  }
+}
+
+/// Opens the phone's photo picker (on iPhone Safari: Photo Library,
+/// Take Photo or Choose File). Returns a small JPEG, or null if cancelled.
+Future<Uint8List?> pickPhoto(BuildContext context) async {
+  try {
+    final x = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: 600, imageQuality: 70);
+    if (x == null) return null;
+    return await x.readAsBytes();
+  } catch (_) {
+    if (context.mounted) showToast(context, 'Could not open your photos. Try again.');
+    return null;
+  }
+}
+
+/// Square picture of a design: its photo if it has one, else the bead icon.
+class DesignThumb extends StatelessWidget {
+  const DesignThumb(
+      {super.key, required this.design, this.size = 42, this.radius = 12});
+  final Design design;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = design.photo;
+    if (p == null) {
+      return BeadTile(colour: design.colour, size: size, radius: radius);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Image.memory(p,
+          width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true),
     );
   }
 }

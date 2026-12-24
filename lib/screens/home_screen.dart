@@ -45,7 +45,7 @@ class HomeScreen extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               // Live booth card
               Material(
-                color: AppColors.ink,
+                color: AppColors.solid,
                 borderRadius: BorderRadius.circular(20),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
@@ -61,20 +61,20 @@ class HomeScreen extends StatelessWidget {
                                 Container(
                                     width: 7,
                                     height: 7,
-                                    decoration: const BoxDecoration(
+                                    decoration: BoxDecoration(
                                         color: AppColors.lavender,
                                         shape: BoxShape.circle)),
                                 const SizedBox(width: 6),
                                 Text('LIVE AT YOUR BOOTH',
                                     style: AppText.body(11,
-                                            color: AppColors.white,
+                                            color: AppColors.onSolid,
                                             weight: FontWeight.w700)
                                         .copyWith(letterSpacing: 0.5)),
                               ]),
                               const SizedBox(height: 4),
                               Text(live.name,
                                   style: AppText.heading(19,
-                                      color: AppColors.white)),
+                                      color: AppColors.onSolid)),
                             ]),
                       ),
                       const SizedBox(width: 10),
@@ -82,11 +82,12 @@ class HomeScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 9),
                         decoration: BoxDecoration(
-                            color: AppColors.white,
+                            color: const Color(0xFFFFFFFF),
                             borderRadius: BorderRadius.circular(12)),
                         child: Text('Open booth',
-                            style:
-                                AppText.body(13, weight: FontWeight.w700)),
+                            style: AppText.body(13,
+                                color: const Color(0xFF121212),
+                                weight: FontWeight.w700)),
                       ),
                     ]),
                   ),
@@ -108,7 +109,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const VerticalDivider(width: 1, color: AppColors.line),
+                    VerticalDivider(width: 1, color: AppColors.line),
                     Expanded(
                       child: InkWell(
                         onTap: () => s.goToTab(2),
@@ -137,13 +138,15 @@ class HomeScreen extends StatelessWidget {
                 crossAxisSpacing: 10,
                 childAspectRatio: 1.05,
                 children: [
-                  for (final c in Categories.all)
+                  for (final c in s.categories)
                     InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () => s.goToTab(1),
                       child: Column(children: [
                         BeadTile(
-                            colour: _categoryColour[c]!, size: 52, radius: 16),
+                            colour: _categoryColour[c] ?? AppColors.lavender,
+                            size: 52,
+                            radius: 16),
                         const SizedBox(height: 6),
                         Text(c,
                             textAlign: TextAlign.center,
@@ -197,7 +200,7 @@ class HomeScreen extends StatelessWidget {
                                     color: AppColors.muted)),
                           ]),
                     ),
-                    const Icon(Icons.chevron_right_rounded,
+                    Icon(Icons.chevron_right_rounded,
                         color: AppColors.muted),
                   ]),
                 ),
@@ -218,7 +221,7 @@ class HomeScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         border: i == 0
                             ? null
-                            : const Border(
+                            : Border(
                                 top: BorderSide(color: AppColors.line)),
                       ),
                       child: Row(children: [
@@ -260,7 +263,7 @@ class HomeScreen extends StatelessWidget {
         right: 18,
         bottom: 16,
         child: Material(
-          color: AppColors.ink,
+          color: AppColors.solid,
           elevation: 6,
           shadowColor: const Color(0x66121212),
           shape: const StadiumBorder(),
@@ -273,13 +276,13 @@ class HomeScreen extends StatelessWidget {
                 Container(
                   width: 38,
                   height: 38,
-                  decoration: const BoxDecoration(
-                      color: AppColors.white, shape: BoxShape.circle),
-                  child: const Icon(Icons.add_rounded, color: AppColors.ink),
+                  decoration: BoxDecoration(
+                      color: Color(0xFFFFFFFF), shape: BoxShape.circle),
+                  child: const Icon(Icons.add_rounded, color: Color(0xFF121212)),
                 ),
                 const SizedBox(width: 10),
                 Text('Log sale',
-                    style: AppText.heading(17, color: AppColors.white)),
+                    style: AppText.heading(17, color: AppColors.onSolid)),
               ]),
             ),
           ),
@@ -294,12 +297,12 @@ class _Stat extends StatelessWidget {
       {required this.label,
       required this.value,
       required this.note,
-      this.noteColour = AppColors.muted});
+      this.noteColour});
 
   final String label;
   final String value;
   final String note;
-  final Color noteColour;
+  final Color? noteColour;
 
   @override
   Widget build(BuildContext context) {
@@ -312,8 +315,8 @@ class _Stat extends StatelessWidget {
         const SizedBox(height: 2),
         Text(note,
             style: AppText.body(12,
-                color: noteColour,
-                weight: noteColour == AppColors.muted
+                color: noteColour ?? AppColors.muted,
+                weight: noteColour == null
                     ? FontWeight.w400
                     : FontWeight.w600)),
       ]),

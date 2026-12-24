@@ -20,7 +20,7 @@ class BeadRing extends StatelessWidget {
 }
 
 class _BeadRingPainter extends CustomPainter {
-  _BeadRingPainter(this.colour);
+  const _BeadRingPainter(this.colour);
   final Color colour;
 
   @override

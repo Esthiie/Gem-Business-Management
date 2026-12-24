@@ -45,6 +45,8 @@ class DemoData {
   /// Conventions Faith has joined (Booth sale, Sales record, Best sellers).
   static List<EventInfo> pastEvents() => [
         EventInfo(id: 'xkid', name: 'XKid (Vendor’s Booths)', dates: '23–24 Oct', date: DateTime(2026, 10, 23), endDate: DateTime(2026, 10, 24), venue: 'Kuching', time: '11 am – 7 pm'),
+        // Sales outside a convention (Instagram / WhatsApp DMs, walk-ins).
+        EventInfo(id: 'dm', name: 'Non-convention · Online DM', dates: 'Instagram / WhatsApp orders', date: DateTime(2026, 10, 24), venue: 'Online'),
         EventInfo(id: 'tora', name: 'Torabera Fest', dates: '10–11 Oct', date: DateTime(2026, 10, 10), endDate: DateTime(2026, 10, 11), venue: 'Kuching'),
         EventInfo(id: 'aero', name: 'Aeroville', dates: 'Sat 26 Sep', date: DateTime(2026, 9, 26), venue: 'Kuching'),
         EventInfo(id: 'bcm', name: 'Borneo Culture Museum', dates: 'Sat 12 Sep', date: DateTime(2026, 9, 12), venue: 'Kuching'),
@@ -82,9 +84,9 @@ class DemoData {
 
   static List<CustomOrder> orders() => [
         CustomOrder(id: 'o11', customer: 'Mira', contact: '@mira.k (Instagram)', via: 'Instagram', type: 'Necklace', item: 'Necklace · ivory and grey beads', palette: 'Ivory / grey', lengthCm: 40, price: 35, deposit: 0, due: DateTime(2026, 10, 23), stage: 0, notes: 'Asked if the chain can be a little longer.'),
-        CustomOrder(id: 'o12', customer: 'Nadia', contact: '+60 12-345 6789 (WhatsApp)', via: 'WhatsApp', type: 'Phone charm', item: 'Phone charm · pearl and smoke', palette: 'Pearl / smoke', lengthCm: 18, price: 15, deposit: 5, due: DateTime(2026, 10, 28), stage: 2, notes: 'Add a small moon charm at the end.', pictures: 1),
+        CustomOrder(id: 'o12', customer: 'Nadia', contact: '+60 12-345 6789 (WhatsApp)', via: 'WhatsApp', type: 'Phone charm', item: 'Phone charm · pearl and smoke', palette: 'Pearl / smoke', lengthCm: 18, price: 15, deposit: 5, due: DateTime(2026, 10, 28), stage: 2, notes: 'Add a small moon charm at the end.', pictures: 1, proof: true, payMethod: 'qr'),
         CustomOrder(id: 'o14', customer: 'Aina Rahman', contact: '@aina.rhmn (Instagram)', via: 'Instagram', type: 'Bracelet', item: 'Rose bracelet · silver clasp', palette: 'Blush / pearl / smoke', lengthCm: 16, price: 18, deposit: 10, due: DateTime(2026, 10, 30), stage: 1, notes: 'Wants the clasp in silver, not gold.'),
-        CustomOrder(id: 'o10', customer: 'Sara', contact: '@sara.clips (Instagram)', via: 'Instagram', type: 'Hair clip', item: 'Hair clip · ivory pearls', palette: 'Ivory pearls', lengthCm: 6, price: 12, deposit: 12, due: DateTime(2026, 10, 22), stage: 4, notes: 'Collected at Torabera Fest.', pictures: 1),
+        CustomOrder(id: 'o10', customer: 'Sara', contact: '@sara.clips (Instagram)', via: 'Instagram', type: 'Hair clip', item: 'Hair clip · ivory pearls', palette: 'Ivory pearls', lengthCm: 6, price: 12, deposit: 12, due: DateTime(2026, 10, 22), stage: 4, notes: 'Collected at Torabera Fest.', pictures: 1, proof: true, payMethod: 'qr'),
       ];
 
   static List<CalendarItem> calendar() => [

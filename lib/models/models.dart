@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 /// The six collection categories Faith sells.
@@ -40,6 +42,7 @@ class Design {
     this.lowAlert = 2,
     List<Color>? colours,
     this.description = '',
+    this.photo,
   }) : colours = colours ?? [colour];
 
   final String id;
@@ -54,6 +57,9 @@ class Design {
   int lowAlert;
   List<Color> colours;
   String description;
+
+  /// Photo of the design (small JPEG), or null to show the bead icon.
+  Uint8List? photo;
 
   bool get isOut => qty <= 0;
   bool get isLow => !isOut && !oneOfAKind && qty <= lowAlert;
@@ -114,7 +120,8 @@ class Sale {
     required this.time,
     required this.lines,
     required this.method,
-  });
+    bool? proof,
+  }) : proof = proof ?? method == PayMethod.qr;
 
   final String id;
   final String eventId;
@@ -122,6 +129,10 @@ class Sale {
   final DateTime time;
   final List<SaleLine> lines;
   final PayMethod method;
+
+  /// QR payments keep a screenshot of the transfer as proof.
+  /// Cash has nothing to take a picture of.
+  bool proof;
 
   double get total => lines.fold(0.0, (sum, l) => sum + l.total);
   int get items => lines.fold(0, (sum, l) => sum + l.qty);
@@ -139,7 +150,31 @@ class OrderStage {
   ];
 
   static String status(int stage) =>
-      stage == 0 ? 'New' : (stage >= 4 ? 'Done' : 'In progress');
+      stage == 0
+          ? 'New'
+          : stage >= 4
+              ? 'Completed'
+              : stage == 3
+                  ? 'Ready'
+                  : 'In progress';
+
+  /// Tile colour of each status on the Orders list (filled when selected).
+  static const tile = {
+    'All': Color(0xFF121212),
+    'New': Color(0xFF8C6CCE),
+    'In progress': Color(0xFFE29834),
+    'Ready': Color(0xFF60A4DC),
+    'Completed': Color(0xFF489E62),
+  };
+
+  /// Light → deep gradient of each of the 4 progress segments
+  /// (purple, amber, blue, green).
+  static const segments = [
+    [Color(0xFFCDBEF0), Color(0xFF9678D4)],
+    [Color(0xFFFADCA0), Color(0xFFEEB252)],
+    [Color(0xFFC4E2F7), Color(0xFF76B6E4)],
+    [Color(0xFFB2E1C0), Color(0xFF54AA70)],
+  ];
 
   static String now(int stage) {
     switch (stage) {
@@ -173,6 +208,9 @@ class CustomOrder {
     required this.stage,
     this.notes = '',
     this.pictures = 0,
+    this.proof = false,
+    this.payMethod = '',
+    this.paidAt,
     List<Color>? colours,
   }) : colours = colours ?? [];
 
@@ -190,7 +228,20 @@ class CustomOrder {
   int stage;
   String notes;
   int pictures;
+
+  /// Payment proof (cash receipt or transfer screenshot). With proof the
+  /// order shows "Paid", without it "Not paid".
+  bool proof;
+
+  /// How the customer paid: '' (not yet), 'cash' or 'qr' (DuitNow / TNG).
+  /// Cash needs no picture; QR keeps the transfer screenshot as proof.
+  String payMethod;
+
+  /// When the payment was recorded (shown in Sales history).
+  DateTime? paidAt;
   List<Color> colours;
+
+  bool get isPaid => payMethod == 'cash' || proof;
 
   String get initial =>
       customer.trim().isEmpty ? '?' : customer.trim()[0].toUpperCase();
