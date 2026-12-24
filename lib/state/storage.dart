@@ -24,9 +24,18 @@ class Storage {
     }
   }
 
-  static Future<void> save(Map<String, dynamic> data) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(data));
+  /// Saves run one after another, in the order they were asked for, so a
+  /// slower older save can never overwrite a newer one (e.g. changing the
+  /// email and then dark mode straight away).
+  static Future<void> _last = Future.value();
+
+  static Future<void> save(Map<String, dynamic> data) {
+    final raw = jsonEncode(data); // snapshot of the data right now
+    _last = _last.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, raw);
+    }).catchError((_) {});
+    return _last;
   }
 
   static Future<void> clear() async {
