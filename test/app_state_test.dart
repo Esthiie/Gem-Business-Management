@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gem_business_management/models/models.dart';
 import 'package:gem_business_management/state/app_state.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   test('demo data has 32 designs in 6 categories and 19 sales', () {
     final s = AppState();
     expect(s.designs.length, 32);
@@ -51,5 +55,25 @@ void main() {
     expect(o.status, 'In progress');
     s.previousStage(o);
     expect(o.status, 'New');
+  });
+
+  test('designs can be edited and deleted', () {
+    final s = AppState();
+    final d = s.designById('d2')!;
+    s.changeStock(d, 3);
+    expect(d.qty, 13);
+    s.deleteDesign(d);
+    expect(s.designById('d2'), isNull);
+    expect(s.ranking('xkid').any((e) => e.key == 'd2'), isFalse);
+  });
+
+  test('orders and calendar items can be deleted', () {
+    final s = AppState();
+    final o = s.orderById('o11')!;
+    s.deleteOrder(o);
+    expect(s.orderById('o11'), isNull);
+    final ev = s.calendar.firstWhere((c) => c.title == 'Miri Makers Bazaar');
+    s.deleteCalendarItem(ev);
+    expect(s.calendar.any((c) => c.sub == 'For Miri Makers Bazaar'), isFalse);
   });
 }

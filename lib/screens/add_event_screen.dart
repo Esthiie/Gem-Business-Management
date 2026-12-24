@@ -37,8 +37,10 @@ class _AddEventScreenState extends State<AddEventScreen> {
   @override
   void initState() {
     super.initState();
-    final s = context.read<AppState>();
-    _start = s.today.add(const Duration(days: 14));
+    // Real date, so what Faith saves shows in the Calendar's "Coming up".
+    final now = DateTime.now();
+    _start = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 14));
     _end = _start;
   }
 
@@ -51,12 +53,13 @@ class _AddEventScreenState extends State<AddEventScreen> {
   }
 
   Future<DateTime?> _date(DateTime initial) {
-    final s = context.read<AppState>();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     return showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: s.today.subtract(const Duration(days: 30)),
-      lastDate: s.today.add(const Duration(days: 730)),
+      firstDate: today.subtract(const Duration(days: 365)),
+      lastDate: today.add(const Duration(days: 730)),
     );
   }
 
@@ -112,6 +115,11 @@ class _AddEventScreenState extends State<AddEventScreen> {
         isTask: true,
       ));
     }
+    // Open the Calendar on the day that was just saved.
+    if (_type != 1) {
+      s.showInCalendar(_start);
+      showToast(context, 'Saved to Calendar · ${longDate(_start)}');
+    }
     Navigator.pop(context);
   }
 
@@ -132,49 +140,6 @@ class _AddEventScreenState extends State<AddEventScreen> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        CardBox(
-                          color: AppColors.lavenderTint,
-                          borderColor: AppColors.lavenderTint,
-                          child: Row(children: [
-                            const Icon(Icons.auto_awesome_outlined, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Got an event post?',
-                                        style: AppText.body(14,
-                                            weight: FontWeight.w700)),
-                                    Text(
-                                        'Paste the caption or a poster screenshot. The assistant fills in the form for you.',
-                                        style: AppText.body(12,
-                                            color: AppColors.muted)),
-                                  ]),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              height: 36,
-                              child: FilledButton(
-                                style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.ink),
-                                onPressed: () {
-                                  // Demo of the AI import (FR-AI).
-                                  setState(() {
-                                    _type = 0;
-                                    _name.text = 'Christmas Bazaar';
-                                    _venue.text = 'Shopping mall atrium, Kuching';
-                                    _start = DateTime(2026, 12, 5);
-                                    _end = DateTime(2026, 12, 6);
-                                  });
-                                  showToast(context,
-                                      'Filled in from the post. Check before saving.');
-                                },
-                                child: const Text('Import'),
-                              ),
-                            ),
-                          ]),
-                        ),
-                        const SizedBox(height: 14),
                         Segmented(
                           options: const ['Convention', 'Order deadline', 'Reminder'],
                           index: _type,
@@ -369,7 +334,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.ink,
           backgroundColor: AppColors.white,
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),

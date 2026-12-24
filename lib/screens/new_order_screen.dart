@@ -17,7 +17,10 @@ class NewOrderScreen extends StatefulWidget {
 
 class _NewOrderScreenState extends State<NewOrderScreen> {
   String _via = 'Instagram';
-  String _type = 'Bracelet';
+  String _type = 'Bracelets';
+  String _payMethod = '';
+  bool _addingCat = false;
+  final _newCat = TextEditingController();
   final _customer = TextEditingController();
   final _contact = TextEditingController();
   final _item = TextEditingController();
@@ -28,21 +31,30 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   List<Color> _colours = [];
   DateTime? _due;
   int _pictures = 0;
-
-  static const _quick = [
-    Color(0xFFE8B4B8), Color(0xFFF3EBDD), Color(0xFF8C8C96), Color(0xFFF2B9C6),
-    Color(0xFFC0283D), Color(0xFFE2B04A), Color(0xFF9DB89A), Color(0xFF2F7FB5),
-    Color(0xFF9B7BC8), Color(0xFF121212),
-  ];
+  bool _proof = false;
 
   @override
   void dispose() {
     for (final c in [
-      _customer, _contact, _item, _palette, _length, _price, _notes,
+      _customer, _contact, _item, _palette, _length, _price, _notes, _newCat,
     ]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _addCategory(AppState s) {
+    final n = _newCat.text.trim();
+    if (!s.addCategory(n)) {
+      showToast(context,
+          n.isEmpty ? 'Type a category name first.' : '$n is already a category.');
+      return;
+    }
+    setState(() {
+      _type = n;
+      _addingCat = false;
+      _newCat.clear();
+    });
   }
 
   Future<void> _pickDue(AppState s) async {
@@ -70,6 +82,9 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           stage: 0,
           notes: _notes.text.trim(),
           pictures: _pictures,
+          proof: _payMethod == 'cash' ? false : _proof,
+          payMethod: _payMethod,
+          paidAt: (_payMethod == 'cash' || _proof) ? DateTime.now() : null,
           colours: _colours,
         ));
     showToast(context, 'Order created · deadline added to Calendar');
@@ -85,7 +100,6 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
       ('Customer', _has(_customer)),
       ('Item', _has(_item)),
       ('Colours', _has(_palette) || _colours.isNotEmpty),
-      ('Length', _has(_length)),
       ('Deadline', _due != null),
     ];
     final ready = checks.where((c) => c.$2).length;
@@ -129,15 +143,51 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                         const SizedBox(height: 20),
                         const SectionLabel('Item'),
                         const SizedBox(height: 8),
-                        FieldLabel('Type',
-                            child: ChoiceChips(
-                                options: const [
-                                  'Phone charm', 'Bracelet', 'Necklace',
-                                  'Lanyard', 'Hair clip', 'Earrings', 'Other',
-                                ],
-                                scroll: false,
-                                selected: (v) => v == _type,
-                                onSelected: (v) => setState(() => _type = v))),
+                        FieldLabel('Category',
+                            child: Wrap(children: [
+                              for (final c in s.categories)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                      right: 8, bottom: 8),
+                                  child: SmallChip(
+                                      label: c,
+                                      on: c == _type,
+                                      onTap: () => setState(() => _type = c)),
+                                ),
+                              if (!_addingCat)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: SmallChip(
+                                      label: '+ Add category',
+                                      on: false,
+                                      onTap: () =>
+                                          setState(() => _addingCat = true)),
+                                ),
+                            ])),
+                        if (_addingCat) ...[
+                          Row(children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _newCat,
+                                autofocus: true,
+                                onSubmitted: (_) => _addCategory(s),
+                                decoration: const InputDecoration(
+                                    hintText: 'e.g. Keychain, Ring'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            SecondaryButton('Add',
+                                height: 48,
+                                onPressed: () => _addCategory(s)),
+                            IconButton(
+                              tooltip: 'Cancel',
+                              onPressed: () =>
+                                  setState(() => _addingCat = false),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ]),
+                          const SizedBox(height: 10),
+                        ],
                         LabeledField(
                             label: 'What they want',
                             controller: _item,
@@ -152,14 +202,17 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                         const SizedBox(height: 10),
                         ColourChooser(
                           colours: _colours,
-                          quickPicks: _quick,
-                          onChanged: (c) => setState(() => _colours = c),
+                          onChanged: (c) => setState(() {
+                            _colours = c;
+                            // Keep the palette text in step with the colours.
+                            _palette.text = ColourChooser.paletteText(c);
+                          }),
                         ),
                         const SizedBox(height: 12),
                         Row(children: [
                           Expanded(
                               child: LabeledField(
-                                  label: 'Length',
+                                  label: 'Length (optional)',
                                   controller: _length,
                                   hint: '0',
                                   suffix: 'cm',
@@ -214,7 +267,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                                     color: AppColors.lavenderTint,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: const Icon(Icons.image_outlined,
+                                  child: Icon(Icons.image_outlined,
                                       color: AppColors.purple),
                                 ),
                               if (_pictures < 3)
@@ -253,6 +306,22 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                             suffix: 'RM',
                             number: true,
                             onChanged: refresh),
+                        const SizedBox(height: 12),
+                        PaymentSection(
+                          method: _payMethod,
+                          hasProof: _proof,
+                          amount: double.tryParse(_price.text) ?? 0,
+                          onMethod: (m) => setState(() => _payMethod = m),
+                          onProof: (v) => setState(() => _proof = v),
+                        ),
+                        if (_proof && _payMethod != 'cash')
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                                'This picture will show under Payment proof on the order.',
+                                style: AppText.body(12,
+                                    color: AppColors.muted)),
+                          ),
                         const SizedBox(height: 12),
                         LabeledField(
                             label: 'Notes (optional)',
