@@ -348,6 +348,19 @@ class _EntryCard extends StatelessWidget {
     final task = e.item != null && e.item!.isTask;
     final done = task && e.item!.done;
 
+    // Events and stock checks whose date has passed are shown as ENDED
+    // (grey), so a past event never looks like it is still coming up.
+    // A multi-day event such as "5–6 Dec" ends on its last day.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var last = DateTime(e.date.year, e.date.month, e.date.day);
+    final range = RegExp(r'^\s*(\d{1,2})\s*[–-]\s*(\d{1,2})').firstMatch(e.time);
+    if (range != null) {
+      final endDay = int.parse(range.group(2)!);
+      if (endDay >= last.day) last = DateTime(last.year, last.month, endDay);
+    }
+    final ended = e.order == null && !done && last.isBefore(today);
+
     // Note under an event: is its stock check done?
     String note = '';
     Color noteColour = AppColors.muted;
@@ -367,6 +380,10 @@ class _EntryCard extends StatelessWidget {
 
     Color tileBg;
     Color tileFg;
+    if (ended) {
+      tileBg = AppColors.line;
+      tileFg = AppColors.muted;
+    } else {
     switch (e.kind) {
       case CalendarKind.event:
         tileBg = AppColors.solid;
@@ -381,6 +398,8 @@ class _EntryCard extends StatelessWidget {
         tileFg = AppColors.purple;
         break;
     }
+    }
+    if (ended && e.kind == CalendarKind.event) note = '';
 
     Widget? action;
     if (task) {
@@ -437,7 +456,7 @@ class _EntryCard extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Opacity(
-            opacity: done ? 0.55 : 1,
+            opacity: done || ended ? 0.55 : 1,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Flexible(
@@ -445,10 +464,15 @@ class _EntryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppText.body(14, weight: FontWeight.w700)),
                 ),
-                if (isToday) ...[
+                if (isToday && !ended) ...[
                   const SizedBox(width: 6),
                   Pill('TODAY',
                       fg: AppColors.onSolid, bg: AppColors.solid, fontSize: 10),
+                ],
+                if (ended) ...[
+                  const SizedBox(width: 6),
+                  Pill('ENDED',
+                      fg: AppColors.muted, bg: AppColors.line, fontSize: 10),
                 ],
               ]),
               if (e.time.isNotEmpty)
