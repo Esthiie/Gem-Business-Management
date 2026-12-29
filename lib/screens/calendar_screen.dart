@@ -7,15 +7,15 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
-const _kindColour = {
-  CalendarKind.event: AppColors.ink,
+Map<CalendarKind, Color> get _kindColour => {
+  CalendarKind.event: AppColors.solid,
   CalendarKind.stock: AppColors.stockPink,
   CalendarKind.order: AppColors.purpleDot,
 };
 
 /// One row in the calendar list (calendar items + order deadlines).
 class _Entry {
-  _Entry({
+  const _Entry({
     required this.kind,
     required this.date,
     required this.title,
@@ -91,7 +91,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final today = s.today;
+    // The calendar follows the real date, so events added today (e.g. from
+    // Assistant > Events) show under "Coming up" when the tab is opened.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    // Jump to a day asked for by another screen (e.g. Assistant > Events).
+    final focus = s.calendarFocus;
+    if (focus != null) {
+      _month = DateTime(focus.year, focus.month);
+      _selected = focus.day;
+      _filter = 'All';
+      s.calendarFocus = null;
+    }
     final month = _month ?? DateTime(today.year, today.month);
     final all = _entries(s).where(_keep).toList();
     final inMonth = all
@@ -105,12 +116,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
       list = inMonth.where((e) => sameDay(e.date, day)).toList();
       title = longDate(day);
     } else if (month.year == today.year && month.month == today.month) {
-      list = inMonth
+      // This whole month (so earlier events this month still show) plus
+      // everything after it, plus overdue orders.
+      final monthStart = DateTime(today.year, today.month);
+      list = all
           .where((e) =>
-              !e.date.isBefore(today) ||
+              !e.date.isBefore(monthStart) ||
               (e.order != null && s.isOverdue(e.order!)))
           .toList();
-      title = 'Coming up';
+      title = 'This month and coming up';
     } else {
       list = inMonth;
       title = monthNames[month.month - 1];
@@ -125,7 +139,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             height: 36,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.ink,
+                backgroundColor: AppColors.solid,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
                 textStyle: AppText.body(13, weight: FontWeight.w700),
@@ -329,10 +343,23 @@ class _EntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.read<AppState>();
     final e = entry;
-    final isToday = sameDay(e.date, s.today);
+    final isToday = sameDay(e.date, DateTime.now());
     final overdue = e.order != null && s.isOverdue(e.order!);
     final task = e.item != null && e.item!.isTask;
     final done = task && e.item!.done;
+
+    // Events and stock checks whose date has passed are shown as ENDED
+    // (grey), so a past event never looks like it is still coming up.
+    // A multi-day event such as "5–6 Dec" ends on its last day.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var last = DateTime(e.date.year, e.date.month, e.date.day);
+    final range = RegExp(r'^\s*(\d{1,2})\s*[–-]\s*(\d{1,2})').firstMatch(e.time);
+    if (range != null) {
+      final endDay = int.parse(range.group(2)!);
+      if (endDay >= last.day) last = DateTime(last.year, last.month, endDay);
+    }
+    final ended = e.order == null && !done && last.isBefore(today);
 
     // Note under an event: is its stock check done?
     String note = '';
@@ -353,10 +380,14 @@ class _EntryCard extends StatelessWidget {
 
     Color tileBg;
     Color tileFg;
+    if (ended) {
+      tileBg = AppColors.line;
+      tileFg = AppColors.muted;
+    } else {
     switch (e.kind) {
       case CalendarKind.event:
-        tileBg = AppColors.ink;
-        tileFg = AppColors.white;
+        tileBg = AppColors.solid;
+        tileFg = AppColors.onSolid;
         break;
       case CalendarKind.stock:
         tileBg = AppColors.pinkSoft;
@@ -367,6 +398,8 @@ class _EntryCard extends StatelessWidget {
         tileFg = AppColors.purple;
         break;
     }
+    }
+    if (ended && e.kind == CalendarKind.event) note = '';
 
     Widget? action;
     if (task) {
@@ -384,7 +417,7 @@ class _EntryCard extends StatelessWidget {
             : OutlinedButton(
                 style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.pinkText,
-                    side: const BorderSide(color: AppColors.stockPink),
+                    side: BorderSide(color: AppColors.stockPink),
                     padding: const EdgeInsets.symmetric(horizontal: 12)),
                 onPressed: () => s.toggleTask(e.item!),
                 child: const Text('To do'),
@@ -394,11 +427,14 @@ class _EntryCard extends StatelessWidget {
       action = _smallLink('Open', AppColors.purpleSoft, AppColors.purple,
           () => Navigator.pushNamed(context, Routes.orderDetail, arguments: e.order!.id));
     } else if (isToday && e.kind == CalendarKind.event) {
-      action = _smallLink('Log sale', AppColors.ink, AppColors.white,
+      action = _smallLink('Log sale', AppColors.solid, AppColors.onSolid,
           () => Navigator.pushNamed(context, Routes.sell));
     }
 
-    return CardBox(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: e.item == null ? null : () => _openItem(context, s, e.item!),
+      child: CardBox(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       borderColor: overdue
           ? AppColors.redBorder
@@ -420,7 +456,7 @@ class _EntryCard extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Opacity(
-            opacity: done ? 0.55 : 1,
+            opacity: done || ended ? 0.55 : 1,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Flexible(
@@ -428,10 +464,15 @@ class _EntryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppText.body(14, weight: FontWeight.w700)),
                 ),
-                if (isToday) ...[
+                if (isToday && !ended) ...[
                   const SizedBox(width: 6),
-                  const Pill('TODAY',
-                      fg: AppColors.white, bg: AppColors.ink, fontSize: 10),
+                  Pill('TODAY',
+                      fg: AppColors.onSolid, bg: AppColors.solid, fontSize: 10),
+                ],
+                if (ended) ...[
+                  const SizedBox(width: 6),
+                  Pill('ENDED',
+                      fg: AppColors.muted, bg: AppColors.line, fontSize: 10),
                 ],
               ]),
               if (e.time.isNotEmpty)
@@ -451,6 +492,82 @@ class _EntryCard extends StatelessWidget {
         ),
         if (action != null) ...[const SizedBox(width: 8), action],
       ]),
+      ),
+    );
+  }
+
+  /// Tap an event, stock check or reminder: see it and delete it.
+  void _openItem(BuildContext context, AppState s, CalendarItem item) {
+    final isEvent = item.kind == CalendarKind.event;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                      width: 40,
+                      height: 5,
+                      decoration: BoxDecoration(
+                          color: AppColors.line,
+                          borderRadius: BorderRadius.circular(3))),
+                ),
+                const SizedBox(height: 14),
+                Text(item.title, style: AppText.heading(21)),
+                const SizedBox(height: 4),
+                Text(fullDate(item.date),
+                    style: AppText.body(14, color: AppColors.muted)),
+                if (item.time.isNotEmpty) _iconLine(Icons.schedule_rounded, item.time),
+                if (item.place.isNotEmpty) _iconLine(Icons.place_outlined, item.place),
+                if (item.sub.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(item.sub,
+                        style: AppText.body(13, color: AppColors.muted)),
+                  ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.red,
+                      side: BorderSide(color: AppColors.redBorder),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: Text(isEvent ? 'Delete event' : 'Delete',
+                        style: AppText.body(15,
+                            color: AppColors.red, weight: FontWeight.w700)),
+                    onPressed: () async {
+                      final ok = await confirmDelete(
+                          ctx,
+                          'Delete ${item.title}?',
+                          isEvent
+                              ? 'The event and its stock check will be removed from the calendar.'
+                              : 'It will be removed from the calendar.');
+                      if (!ok || !ctx.mounted) return;
+                      final m = ScaffoldMessenger.of(context);
+                      Navigator.pop(ctx);
+                      s.deleteCalendarItem(item);
+                      m.showSnackBar(
+                          SnackBar(content: Text('${item.title} deleted')));
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SecondaryButton('Close', onPressed: () => Navigator.pop(ctx)),
+              ]),
+        ),
+      ),
     );
   }
 

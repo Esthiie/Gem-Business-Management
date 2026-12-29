@@ -52,7 +52,7 @@ class _EventPickerState extends State<EventPicker> {
         color: AppColors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -84,7 +84,7 @@ class _EventPickerState extends State<EventPicker> {
               AnimatedRotation(
                 turns: _open ? 0.5 : 0,
                 duration: const Duration(milliseconds: 150),
-                child: const Icon(Icons.expand_more_rounded,
+                child: Icon(Icons.expand_more_rounded,
                     color: AppColors.muted),
               ),
             ]),

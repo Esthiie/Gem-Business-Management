@@ -24,9 +24,9 @@ class _SellScreenState extends State<SellScreen> {
   late String _eventId;
   String? _savedLabel;
   final _scroll = ScrollController();
-  final Map<String, GlobalKey> _sectionKeys = {
-    for (final c in Categories.all) c: GlobalKey(),
-  };
+  final Map<String, GlobalKey> _sectionKeys = {};
+
+  GlobalKey _keyFor(String c) => _sectionKeys.putIfAbsent(c, () => GlobalKey());
 
   @override
   void initState() {
@@ -69,8 +69,12 @@ class _SellScreenState extends State<SellScreen> {
       showToast(context, 'Tap the items the customer is taking first.');
       return;
     }
-    final method = await showPaymentSheet(context, total: total, count: count);
-    if (method == null || !mounted) return;
+    // The sheet shows the order details; Faith can still change amounts
+    // there. Changes go straight into _cart.
+    final method = await showPaymentSheet(context, cart: _cart, state: s);
+    if (!mounted) return;
+    setState(() => _savedLabel = null); // refresh totals after edits
+    if (method == null || _cart.isEmpty) return;
     final sale = s.recordSale(_eventId, Map.of(_cart), method);
     if (sale == null) return;
     setState(() {
@@ -114,7 +118,7 @@ class _SellScreenState extends State<SellScreen> {
             ),
           ),
           ChoiceChips(
-            options: ['All', ...Categories.all],
+            options: ['All', ...s.categories],
             selected: (c) => c == _cat,
             onSelected: _jumpTo,
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -126,9 +130,9 @@ class _SellScreenState extends State<SellScreen> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final c in Categories.all) ...[
+                    for (final c in s.categories) ...[
                       Padding(
-                        key: _sectionKeys[c],
+                        key: _keyFor(c),
                         padding: const EdgeInsets.only(top: 8, bottom: 8),
                         child: SectionLabel(c),
                       ),
@@ -166,7 +170,7 @@ class _SellScreenState extends State<SellScreen> {
               Expanded(
                 child: _savedLabel != null
                     ? Row(children: [
-                        const Icon(Icons.check_rounded,
+                        Icon(Icons.check_rounded,
                             color: AppColors.purple, size: 20),
                         const SizedBox(width: 8),
                         Flexible(
@@ -257,11 +261,11 @@ class _SellScreenState extends State<SellScreen> {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
-                    color: AppColors.ink,
+                    color: AppColors.solid,
                     borderRadius: BorderRadius.circular(15)),
                 child: Text('$q',
                     style: AppText.body(14,
-                        color: AppColors.white, weight: FontWeight.w700)),
+                        color: AppColors.onSolid, weight: FontWeight.w700)),
               ),
             ]),
           ),
@@ -270,10 +274,12 @@ class _SellScreenState extends State<SellScreen> {
   }
 }
 
-/// "How did they pay?" sheet (UI-06). Returns the method, or null when
-/// Faith goes back to the items.
+/// "How did they pay?" sheet (UI-06) with the order details on top.
+/// Faith can change amounts (− / +) or remove a design before choosing
+/// Cash or QR. Edits are made straight in [cart]. Returns the method, or
+/// null when she goes back to the items (or removes everything).
 Future<PayMethod?> showPaymentSheet(BuildContext context,
-    {required double total, required int count}) {
+    {required Map<String, int> cart, required AppState state}) {
   Widget payButton(BuildContext ctx, PayMethod m) {
     final cash = m == PayMethod.cash;
     final fg = cash ? AppColors.greenText : AppColors.purple;
@@ -283,7 +289,7 @@ Future<PayMethod?> showPaymentSheet(BuildContext context,
         style: FilledButton.styleFrom(
           backgroundColor: cash ? AppColors.greenSoft : AppColors.purpleSoft,
           foregroundColor: fg,
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: AppText.body(17, weight: FontWeight.w700),
@@ -298,51 +304,160 @@ Future<PayMethod?> showPaymentSheet(BuildContext context,
 
   return showModalBottomSheet<PayMethod>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: AppColors.white,
     barrierColor: const Color(0x73121212),
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 5,
-                decoration: BoxDecoration(
-                    color: const Color(0xFFD6D6DC),
-                    borderRadius: BorderRadius.circular(3)),
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+      double total = 0;
+      int count = 0;
+      final lines = <Design>[];
+      for (final d in state.designs) {
+        final q = cart[d.id] ?? 0;
+        if (q <= 0) continue;
+        lines.add(d);
+        total += q * d.price;
+        count += q;
+      }
+
+      void setQty(String id, int n) {
+        if (n <= 0) {
+          cart.remove(id);
+        } else {
+          cart[id] = n;
+        }
+        if (cart.isEmpty) {
+          Navigator.pop(ctx);
+          return;
+        }
+        setSheet(() {});
+      }
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 5,
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFD6D6DC),
+                      borderRadius: BorderRadius.circular(3)),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text('$count ${count == 1 ? 'item' : 'items'}',
-                textAlign: TextAlign.center,
-                style: AppText.body(14, color: AppColors.muted)),
-            Text(rm(total),
-                textAlign: TextAlign.center, style: AppText.heading(40)),
-            const SizedBox(height: 8),
-            Text('How did they pay?',
-                textAlign: TextAlign.center,
-                style: AppText.body(14,
-                    color: AppColors.muted, weight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            payButton(ctx, PayMethod.cash),
-            const SizedBox(height: 12),
-            payButton(ctx, PayMethod.qr),
-            const SizedBox(height: 6),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Back to items',
+              const SizedBox(height: 14),
+              Row(children: [
+                Expanded(
+                    child: Text('Order details',
+                        style: AppText.body(16, weight: FontWeight.w700))),
+                Text('$count ${count == 1 ? 'item' : 'items'}',
+                    style: AppText.body(13, color: AppColors.muted)),
+              ]),
+              const SizedBox(height: 8),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 250),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.line),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: lines.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: Color(0xFFF0F0F3)),
+                  itemBuilder: (_, i) {
+                    final d = lines[i];
+                    final q = cart[d.id] ?? 0;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(children: [
+                        BeadRing(colour: d.colour, size: 26),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(d.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.body(14,
+                                        weight: FontWeight.w700)),
+                                Text('${rm(d.price)} each · ${rm(q * d.price)}',
+                                    style: AppText.body(12,
+                                        color: AppColors.muted)),
+                              ]),
+                        ),
+                        RoundIconButton(
+                            icon: Icons.remove_rounded,
+                            size: 30,
+                            tooltip: 'One less',
+                            onTap: () => setQty(d.id, q - 1)),
+                        SizedBox(
+                          width: 28,
+                          child: Text('$q',
+                              textAlign: TextAlign.center,
+                              style: AppText.body(15,
+                                  weight: FontWeight.w700)),
+                        ),
+                        RoundIconButton(
+                            icon: Icons.add_rounded,
+                            size: 30,
+                            tooltip: 'One more',
+                            onTap: q < d.qty
+                                ? () => setQty(d.id, q + 1)
+                                : null),
+                        const SizedBox(width: 6),
+                        Material(
+                          color: AppColors.pinkSoft,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => setQty(d.id, 0),
+                            child: SizedBox(
+                              width: 30,
+                              height: 30,
+                              child: Icon(Icons.delete_outline_rounded,
+                                  size: 16, color: AppColors.pinkText),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text('Total',
+                  textAlign: TextAlign.center,
+                  style: AppText.body(12, color: AppColors.muted)),
+              Text(rm(total),
+                  textAlign: TextAlign.center, style: AppText.heading(40)),
+              const SizedBox(height: 8),
+              Text('How did they pay?',
+                  textAlign: TextAlign.center,
                   style: AppText.body(14,
                       color: AppColors.muted, weight: FontWeight.w600)),
-            ),
-          ],
+              const SizedBox(height: 12),
+              payButton(ctx, PayMethod.cash),
+              const SizedBox(height: 12),
+              payButton(ctx, PayMethod.qr),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Back to items',
+                    style: AppText.body(14,
+                        color: AppColors.muted, weight: FontWeight.w600)),
+              ),
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    }),
   );
 }

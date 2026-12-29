@@ -20,17 +20,34 @@ import 'screens/welcome_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   // Step 2 (backend):
-  //   WidgetsFlutterBinding.ensureInitialized();
   //   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   //   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+
+  // Load what was saved on this phone last time (designs, sales, orders,
+  // calendar). The first time, the sample data is used.
+  final state = AppState();
+  await state.load();
+
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => AppState(),
+    ChangeNotifierProvider.value(
+      value: state,
       child: const GemApp(),
     ),
   );
+}
+
+/// Redraws every screen after light/dark mode changes, so widgets that
+/// do not watch AppState also pick up the new colours.
+void _rebuildAll() {
+  void visit(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
 class GemApp extends StatelessWidget {
@@ -38,6 +55,16 @@ class GemApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Light / Dark / Match device (Settings > Appearance).
+    final mode = context.watch<AppState>().themeMode;
+    final deviceDark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
+    final dark = mode == 'Dark' || (mode == 'Match device' && deviceDark);
+    if (AppColors.dark != dark) {
+      AppColors.dark = dark;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
+    }
     return MaterialApp(
       title: 'Gem Business Management',
       debugShowCheckedModeBanner: false,

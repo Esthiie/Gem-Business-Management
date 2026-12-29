@@ -27,9 +27,9 @@ class SetupDoneScreen extends StatelessWidget {
                   Container(
                     width: 84,
                     height: 84,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                         color: AppColors.purpleSoft, shape: BoxShape.circle),
-                    child: const Icon(Icons.check_rounded,
+                    child: Icon(Icons.check_rounded,
                         size: 44, color: AppColors.purple),
                   ),
                   const SizedBox(height: 16),

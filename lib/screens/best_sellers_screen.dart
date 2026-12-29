@@ -81,7 +81,7 @@ class _BestSellersScreenState extends State<BestSellersScreen> {
                         AnimatedRotation(
                           turns: _open ? 0.5 : 0,
                           duration: const Duration(milliseconds: 150),
-                          child: const Icon(Icons.expand_more_rounded,
+                          child: Icon(Icons.expand_more_rounded,
                               color: AppColors.muted),
                         ),
                       ]),
@@ -151,7 +151,7 @@ class _BestSellersScreenState extends State<BestSellersScreen> {
                           child: Padding(
                             padding: const EdgeInsets.all(12),
                             child: Row(children: [
-                              const Icon(Icons.warning_amber_rounded,
+                              Icon(Icons.warning_amber_rounded,
                                   size: 18, color: AppColors.pinkText),
                               const SizedBox(width: 10),
                               Expanded(
@@ -162,7 +162,7 @@ class _BestSellersScreenState extends State<BestSellersScreen> {
                                       weight: FontWeight.w600),
                                 ),
                               ),
-                              const Icon(Icons.chevron_right_rounded,
+                              Icon(Icons.chevron_right_rounded,
                                   color: AppColors.pinkText),
                             ]),
                           ),

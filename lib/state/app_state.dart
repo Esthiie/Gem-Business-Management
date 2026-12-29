@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/demo_data.dart';
 import '../models/models.dart';
+import 'storage.dart';
 
 /// All app data lives here (Provider). Screens read it with
 /// `context.watch<AppState>()` and change it through the methods below.
@@ -10,12 +11,95 @@ import '../models/models.dart';
 /// can stay the same so the screens do not need to change.
 class AppState extends ChangeNotifier {
   AppState() {
+    _loadSample();
+  }
+
+  void _loadSample() {
     designs = DemoData.designs();
     sales = DemoData.sales();
     orders = DemoData.orders();
     calendar = DemoData.calendar();
     events = DemoData.pastEvents();
     soldByEvent = DemoData.soldByEvent();
+  }
+
+  // ---------------- saving on the phone ----------------
+  /// Call once when the app starts (see main.dart). Loads what Faith saved
+  /// last time; the first time it keeps the sample data.
+  Future<void> load() async {
+    final m = await Storage.load();
+    if (m == null) return;
+    try {
+      designs = [for (final x in m['designs'] as List) Storage.toDesign(x)];
+      sales = [for (final x in m['sales'] as List) Storage.toSale(x)];
+      orders = [for (final x in m['orders'] as List) Storage.toOrder(x)];
+      calendar = [for (final x in m['calendar'] as List) Storage.toCal(x)];
+      soldByEvent = {
+        for (final e in (m['soldByEvent'] as Map).entries)
+          e.key as String: Map<String, int>.from(e.value as Map)
+      };
+      shopName = m['shopName'] ?? shopName;
+      nickname = m['nickname'] ?? nickname;
+      faceId = m['faceId'] ?? faceId;
+      themeMode = m['themeMode'] ?? themeMode;
+      email = m['email'] ?? email;
+      emailPending = m['emailPending'] ?? '';
+      logoRemoved = m['logoRemoved'] ?? logoRemoved;
+      if (m['categories'] != null) {
+        categories = List<String>.from(m['categories'] as List);
+      }
+      _nextDesign = m['nextDesign'] ?? _nextDesign;
+      _nextSale = m['nextSale'] ?? _nextSale;
+      _nextOrder = m['nextOrder'] ?? _nextOrder;
+      _nextCal = m['nextCal'] ?? _nextCal;
+      if (m['addedSuggestions'] != null) {
+        addedSuggestions
+          ..clear()
+          ..addAll(List<String>.from(m['addedSuggestions'] as List));
+      }
+    } catch (_) {
+      _loadSample(); // saved data is from an older version: start again
+    }
+    notifyListeners();
+  }
+
+  void _save() {
+    Storage.save({
+      'designs': designs.map(Storage.design).toList(),
+      'sales': sales.map(Storage.sale).toList(),
+      'orders': orders.map(Storage.order).toList(),
+      'calendar': calendar.map(Storage.cal).toList(),
+      'soldByEvent': soldByEvent,
+      'shopName': shopName,
+      'nickname': nickname,
+      'faceId': faceId,
+      'themeMode': themeMode,
+      'email': email,
+      'emailPending': emailPending,
+      'logoRemoved': logoRemoved,
+      'categories': categories,
+      'nextDesign': _nextDesign,
+      'nextSale': _nextSale,
+      'nextOrder': _nextOrder,
+      'nextCal': _nextCal,
+      'addedSuggestions': addedSuggestions.toList(),
+    });
+  }
+
+  /// Settings > Start again with sample data.
+  Future<void> resetToSample() async {
+    await Storage.clear();
+    _loadSample();
+    addedSuggestions.clear();
+    shopName = 'Queens.Trinket';
+    nickname = 'Faith';
+    categories = List.of(Categories.all);
+    faceId = true;
+    themeMode = 'Light';
+    logoRemoved = false;
+    email = 'faith@queenstrinket.com';
+    emailPending = '';
+    notifyListeners();
   }
 
   final DateTime today = DemoData.today;
@@ -35,14 +119,60 @@ class AppState extends ChangeNotifier {
   String email = 'faith@queenstrinket.com';
   bool faceId = true;
 
-  void updateProfile({String? shop, String? nick}) {
+  /// New email waiting for the owner to tap the confirmation link.
+  /// The login email only changes after confirmEmailChange().
+  String emailPending = '';
+
+  void requestEmailChange(String mail) {
+    emailPending = mail;
+    _save();
+    notifyListeners();
+  }
+
+  void cancelEmailChange() {
+    emailPending = '';
+    _save();
+    notifyListeners();
+  }
+
+  /// Demo stand-in for tapping the link in the email.
+  void confirmEmailChange() {
+    if (emailPending.isEmpty) return;
+    email = emailPending;
+    emailPending = '';
+    _save();
+    notifyListeners();
+  }
+
+  /// True after Settings > Logo > Remove photo (shows initials instead).
+  bool logoRemoved = false;
+
+  void setLogoRemoved(bool v) {
+    logoRemoved = v;
+    _save();
+    notifyListeners();
+  }
+
+  void updateProfile({String? shop, String? nick, String? mail}) {
     if (shop != null) shopName = shop;
     if (nick != null) nickname = nick;
+    if (mail != null) email = mail;
+    _save();
+    notifyListeners();
+  }
+
+  /// 'Light', 'Dark' or 'Match device' (Settings > Appearance).
+  String themeMode = 'Light';
+
+  void setThemeMode(String m) {
+    themeMode = m;
+    _save();
     notifyListeners();
   }
 
   void setFaceId(bool v) {
     faceId = v;
+    _save();
     notifyListeners();
   }
 
@@ -64,7 +194,34 @@ class AppState extends ChangeNotifier {
 
   void _changed() {
     if (!online) pendingSync++;
+    _save();
     notifyListeners();
+  }
+
+  // ---------------- categories ----------------
+  /// Faith can add her own categories (Add design, Settings).
+  List<String> categories = List.of(Categories.all);
+
+  /// Adds a category. Returns false when it is empty or already there.
+  bool addCategory(String name) {
+    final n = name.trim();
+    if (n.isEmpty ||
+        categories.any((c) => c.toLowerCase() == n.toLowerCase())) {
+      return false;
+    }
+    categories.add(n);
+    _changed();
+    return true;
+  }
+
+  /// Removes a category. Returns false when designs still use it.
+  bool removeCategory(String name) {
+    if (designs.any((d) => d.category == name) || categories.length <= 1) {
+      return false;
+    }
+    categories.remove(name);
+    _changed();
+    return true;
   }
 
   // ---------------- collection ----------------
@@ -82,8 +239,28 @@ class AppState extends ChangeNotifier {
 
   List<Design> get lowDesigns => designs.where((d) => d.isLow).toList();
 
+  int _nextDesign = 100;
+
+  /// A new id for a design added by Faith.
+  String newDesignId() => 'd${_nextDesign++}';
+
   void addDesign(Design d) {
     designs.add(d);
+    _changed();
+  }
+
+  /// Save changes made to a design (name, price, stock ...).
+  void updateDesign(Design d) => _changed();
+
+  /// Change stock by [by] pieces (e.g. +1 or -1). Never goes below 0.
+  void changeStock(Design d, int by) {
+    d.qty = (d.qty + by).clamp(0, 9999);
+    _changed();
+  }
+
+  /// Remove a design from the collection. Past sales keep their totals.
+  void deleteDesign(Design d) {
+    designs.remove(d);
     _changed();
   }
 
@@ -163,6 +340,12 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// Add or replace the payment screenshot of a QR sale.
+  void setSaleProof(Sale sale, bool has) {
+    sale.proof = has;
+    _changed();
+  }
+
   /// Units sold per design for one event, or all events when [eventId] is null.
   Map<String, int> soldFor(String? eventId) {
     if (eventId != null) return Map.of(soldByEvent[eventId] ?? {});
@@ -184,7 +367,10 @@ class AppState extends ChangeNotifier {
 
   /// Ranked (designId, units) pairs, best first.
   List<MapEntry<String, int>> ranking(String? eventId) {
-    final list = soldFor(eventId).entries.where((e) => e.value > 0).toList()
+    final list = soldFor(eventId)
+        .entries
+        .where((e) => e.value > 0 && designById(e.key) != null)
+        .toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return list;
   }
@@ -231,6 +417,11 @@ class AppState extends ChangeNotifier {
     return id;
   }
 
+  void deleteOrder(CustomOrder o) {
+    orders.remove(o);
+    _changed();
+  }
+
   // ---------------- calendar ----------------
   late List<CalendarItem> calendar;
   int _nextCal = 100;
@@ -240,6 +431,18 @@ class AppState extends ChangeNotifier {
   void addCalendarItem(CalendarItem item) {
     calendar.add(item);
     calendar.sort((a, b) => a.date.compareTo(b.date));
+    _changed();
+  }
+
+  /// Remove an event, stock check or reminder. Deleting an event also
+  /// removes the stock check that was made for it.
+  void deleteCalendarItem(CalendarItem item) {
+    calendar.remove(item);
+    if (item.kind == CalendarKind.event) {
+      calendar.removeWhere((c) =>
+          c.kind == CalendarKind.stock &&
+          (c.forEventId == item.id || c.sub == 'For ${item.title}'));
+    }
     _changed();
   }
 
@@ -276,10 +479,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adds a found event to the calendar, plus a stock check one week
+  /// before it (same as adding an event by hand).
+  /// True when the calendar already has this event (same name and day).
+  bool inCalendar(String name, DateTime date) => calendar.any((c) =>
+      c.kind == CalendarKind.event && c.title == name && sameDay(c.date, date));
+
   void addSuggestionToCalendar(EventSuggestion s) {
-    if (addedSuggestions.contains(s.id)) return;
+    if (inCalendar(s.name, s.date)) return;
     addedSuggestions.add(s.id);
-    addCalendarItem(CalendarItem(
+    calendar.add(CalendarItem(
       id: newCalendarId(),
       kind: CalendarKind.event,
       date: s.date,
@@ -287,5 +496,25 @@ class AppState extends ChangeNotifier {
       time: s.when,
       place: s.where,
     ));
+    calendar.add(CalendarItem(
+      id: newCalendarId(),
+      kind: CalendarKind.stock,
+      date: s.date.subtract(const Duration(days: 7)),
+      title: 'Stock check',
+      sub: 'For ${s.name}',
+      isTask: true,
+    ));
+    calendar.sort((a, b) => a.date.compareTo(b.date));
+    _changed();
+  }
+
+  /// Day the Calendar tab should jump to next time it is shown
+  /// (e.g. after "View" on an event added from the Assistant).
+  DateTime? calendarFocus;
+
+  void showInCalendar(DateTime day) {
+    calendarFocus = day;
+    tab = 3;
+    notifyListeners();
   }
 }
